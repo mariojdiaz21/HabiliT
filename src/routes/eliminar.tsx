@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AppShell, Btn } from "@/components/habilit/AppShell";
 import { StudentPicker } from "@/components/habilit/StudentPicker";
 import { ReportView } from "@/components/habilit/ReportView";
+import { AutorizarModal } from "@/components/habilit/AutorizarModal";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/eliminar")({
 function Eliminar() {
   const reportes = useReportes();
   const [alumno, setAlumno] = useState<string | null>(null);
+  const [pendienteBorrar, setPendienteBorrar] = useState<Reporte | null>(null);
   const [borrar, setBorrar] = useState<Reporte | null>(null);
   const lista = alumno ? reportesDe(reportes, alumno) : [];
 
@@ -46,7 +48,7 @@ function Eliminar() {
               key={r.id}
               r={r}
               actions={
-                <Btn variant="coral" onClick={() => setBorrar(r)}>
+                <Btn variant="coral" onClick={() => setPendienteBorrar(r)}>
                   <Trash2 className="h-4 w-4" /> Eliminar
                 </Btn>
               }
@@ -54,6 +56,19 @@ function Eliminar() {
           ))}
         </div>
       )}
+
+      <AutorizarModal
+        abierto={!!pendienteBorrar}
+        accion="eliminar"
+        reporteId={pendienteBorrar?.id}
+        titulo="Autorizar eliminación"
+        onCerrar={() => setPendienteBorrar(null)}
+        onAutorizado={() => {
+          if (!pendienteBorrar) return;
+          setBorrar(pendienteBorrar);
+          setPendienteBorrar(null);
+        }}
+      />
 
       <AlertDialog open={!!borrar} onOpenChange={(o) => !o && setBorrar(null)}>
         <AlertDialogContent>

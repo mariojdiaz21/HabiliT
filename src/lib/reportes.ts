@@ -1,6 +1,3 @@
-/**
- * Capa de datos de HabiliT conectada al Backend de FastAPI y MongoDB Atlas.
- */
 import { useSyncExternalStore } from "react";
 
 export const CURSOS = ["Matemáticas", "CyL", "Medio Social", "Medio natural", "Expresión Artística", "Educación Física", "Inglés", "Idioma Maya", "Computación", "Música", "Lectura", "Formación Ciudadana", "Emprendimiento", "Caligrafía", "Valores", "Contabilidad", "Química", "Biología", "FIFU", "Receso"] as const;
@@ -38,6 +35,15 @@ export interface Reporte {
 }
 
 export type ReporteInput = Omit<Reporte, "id" | "creadoEn" | "creadoPor">;
+
+export type AccionAutorizada = "editar" | "eliminar";
+
+export interface AutorizacionResultado {
+  ok: boolean;
+  autorizado: boolean;
+  accion: AccionAutorizada;
+  llave: string;
+}
 
 const API_URL = "http://localhost:8000/api";
 let reportesCache: Reporte[] = [];
@@ -85,12 +91,12 @@ export const api = {
     await sincronizarReportes();
     return reportesCache;
   },
-  
+
   async obtener(id: string): Promise<Reporte | undefined> {
     await sincronizarReportes();
     return reportesCache.find((r) => r.id === id);
   },
-  
+
   async crear(data: ReporteInput, usuario: string): Promise<Reporte> {
     const payload = { ...data, creadoPor: usuario };
     const res = await fetch(`${API_URL}/reportes`, {
@@ -98,35 +104,59 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    
+
     if (!res.ok) throw new Error("Error al crear el reporte en el servidor");
     const nuevoReporte: Reporte = await res.json();
     await sincronizarReportes();
     return nuevoReporte;
   },
-  
+
   async actualizar(id: string, data: ReporteInput): Promise<Reporte | undefined> {
     const res = await fetch(`${API_URL}/reportes/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    
+
     if (!res.ok) throw new Error("Error al actualizar el reporte en el servidor");
     const reporteActualizado: Reporte = await res.json();
     await sincronizarReportes();
     return reporteActualizado;
   },
-  
+
   async eliminar(id: string): Promise<void> {
     const res = await fetch(`${API_URL}/reportes/${id}`, {
       method: "DELETE",
     });
-    
+
     if (!res.ok) throw new Error("Error al eliminar el reporte en el servidor");
     await sincronizarReportes();
   },
 };
+
+export async function autorizarAccion(
+  password: string,
+  accion: AccionAutorizada,
+  reporteId?: string
+): Promise<AutorizacionResultado> {
+  const res = await fetch(`${API_URL}/autorizar-accion`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      password,
+      accion,
+      reporte_id: reporteId,
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+
+  if (!res.ok) {
+    throw new Error(data.detail || "Clave de autorización incorrecta");
+  }
+
+  return data;
+}
 
 const SESSION_KEY = "habilit_sesion";
 
@@ -139,14 +169,14 @@ export async function iniciarSesion(usuario: string, password: string): Promise<
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ usuario, password }),
     });
-    
+
     if (!res.ok) return { ok: false, error: "usuario" };
     const data = await res.json();
-    
+
     if (!data.ok) {
       return { ok: false, error: data.error };
     }
-    
+
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem(SESSION_KEY, data.usuario);
     }

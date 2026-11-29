@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AppShell, Btn, Card } from "@/components/habilit/AppShell";
 import { StudentPicker } from "@/components/habilit/StudentPicker";
 import { ReportForm } from "@/components/habilit/ReportForm";
+import { AutorizarModal } from "@/components/habilit/AutorizarModal";
 import { api, formatearFecha, reportesDe, useReportes, type Reporte } from "@/lib/reportes";
 
 export const Route = createFileRoute("/editar")({
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/editar")({
 function Editar() {
   const reportes = useReportes();
   const [alumno, setAlumno] = useState<string | null>(null);
+  const [pendienteEditar, setPendienteEditar] = useState<Reporte | null>(null);
   const [editando, setEditando] = useState<Reporte | null>(null);
   const lista = alumno ? reportesDe(reportes, alumno) : [];
 
@@ -60,7 +62,7 @@ function Editar() {
                     Tutor: {r.tutor} · {r.cursos.join(", ")}
                   </p>
                 </div>
-                <Btn variant="gold" onClick={() => setEditando(r)}>
+                <Btn variant="gold" onClick={() => setPendienteEditar(r)}>
                   <PencilLine className="h-4 w-4" /> Editar
                 </Btn>
               </li>
@@ -68,6 +70,19 @@ function Editar() {
           </ul>
         </Card>
       )}
+
+      <AutorizarModal
+        abierto={!!pendienteEditar}
+        accion="editar"
+        reporteId={pendienteEditar?.id}
+        titulo="Autorizar edición"
+        onCerrar={() => setPendienteEditar(null)}
+        onAutorizado={() => {
+          if (!pendienteEditar) return;
+          setEditando(pendienteEditar);
+          setPendienteEditar(null);
+        }}
+      />
     </AppShell>
   );
 }

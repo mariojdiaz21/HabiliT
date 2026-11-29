@@ -1,8 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
-import { Printer, Save, LogOut, Check } from "lucide-react";
+import { Printer, Save, LogOut, Check, UserCheck } from "lucide-react";
 import { toast } from "sonner";
-import { CRITERIOS, CURSOS, type CriterioKey, type Curso, type ReporteInput } from "@/lib/reportes";
+import {
+  api,
+  alumnosUnicos,
+  CRITERIOS,
+  CURSOS,
+  reportesDe,
+  useReportes,
+  type CriterioKey,
+  type Curso,
+  type ReporteInput,
+} from "@/lib/reportes";
 import { Btn, Card } from "./AppShell";
 import { CriteriosCharts } from "./ReportCharts";
 
@@ -65,9 +75,19 @@ export function ReportForm({
   submitLabel?: string;
   resetOnSave?: boolean;
 }) {
+  const reportes = useReportes();
   const [f, setF] = useState<ReporteInput>(initial);
+  const [alumnoPrecarga, setAlumnoPrecarga] = useState("");
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    if (reportes.length === 0) {
+      void api.listar();
+    }
+  }, [reportes.length]);
+
+  const alumnosRegistrados = useMemo(() => alumnosUnicos(reportes), [reportes]);
 
   const set = <K extends keyof ReporteInput>(k: K, v: ReporteInput[K]) => {
     setF((p) => ({ ...p, [k]: v }));
@@ -79,6 +99,70 @@ export function ReportForm({
   };
   const toggleCurso = (c: Curso) =>
     set("cursos", f.cursos.includes(c) ? f.cursos.filter((x) => x !== c) : [...f.cursos, c]);
+
+  const aplicarPrecargaAlumno = (nombreSeleccionado: string) => {
+    setAlumnoPrecarga(nombreSeleccionado);
+
+    if (!nombreSeleccionado) {
+      setF((p) => ({
+        ...p,
+        alumno: "",
+        edad: 0,
+        institucion: "",
+        grado: "",
+        nombreEncargado: "",
+        parentescoEncargado: "",
+        correoEncargado: "",
+        telefonoEncargado: "",
+        carnet: "",
+        tutor: "",
+      }));
+      return;
+    }
+
+    const existeEnDb = alumnosRegistrados.includes(nombreSeleccionado);
+    if (!existeEnDb) {
+      toast.error("El alumno seleccionado no se encuentra registrado en la base de datos.");
+      return;
+    }
+
+    const historial = reportesDe(reportes, nombreSeleccionado);
+    const base = historial[0];
+    if (!base) {
+      toast.error("No se encontraron datos previos para precargar de este alumno.");
+      return;
+    }
+
+    setF((p) => ({
+      ...p,
+      alumno: base.alumno,
+      edad: base.edad,
+      institucion: base.institucion,
+      grado: base.grado,
+      nombreEncargado: base.nombreEncargado,
+      parentescoEncargado: base.parentescoEncargado,
+      correoEncargado: base.correoEncargado,
+      telefonoEncargado: base.telefonoEncargado,
+      carnet: base.carnet,
+      tutor: base.tutor,
+    }));
+
+    setErrores((e) => ({
+      ...e,
+      alumno: undefined,
+      edad: undefined,
+      institucion: undefined,
+      grado: undefined,
+      nombreEncargado: undefined,
+      parentescoEncargado: undefined,
+      correoEncargado: undefined,
+      telefonoEncargado: undefined,
+      carnet: undefined,
+      tutor: undefined,
+    }));
+
+    toast.success(`Datos de ${base.alumno} precargados.`);
+  };
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,13 +177,38 @@ export function ReportForm({
     setGuardando(true);
     await onSubmit({ ...f, alumno: f.alumno.trim().replace(/\s+/g, " ") });
     setGuardando(false);
-    if (resetOnSave) setF(vacio());
+    if (resetOnSave) {
+      setF(vacio());
+      setAlumnoPrecarga("");
+    }
   };
 
   return (
     <form onSubmit={enviar} className="space-y-6" noValidate>
       <Card>
         <Titulo n={1} color="bg-sky">Datos del alumno</Titulo>
+
+        <div className="mb-5 rounded-xl border border-input bg-smoke/70 p-3.5">
+          <label className="block">
+            <span className="mb-1.5 flex items-center gap-2 text-sm font-bold text-petrol">
+              <UserCheck className="h-4 w-4 text-sky" />
+              Precargar alumno registrado
+            </span>
+            <select
+              value={alumnoPrecarga}
+              onChange={(e) => aplicarPrecargaAlumno(e.target.value)}
+              className={inp()}
+            >
+              <option value="">-- Nuevo registro o seleccionar alumno existente --</option>
+              {alumnosRegistrados.map((nombre) => (
+                <option key={nombre} value={nombre}>
+                  {nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Campo label="Nombre completo del alumno" error={errores.alumno} className="sm:col-span-2">
             <input className={inp(errores.alumno)} value={f.alumno} onChange={(e) => set("alumno", e.target.value)} placeholder="Ej. Sofía Hernández López" />
